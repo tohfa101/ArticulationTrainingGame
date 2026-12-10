@@ -2,7 +2,7 @@
 
 **Play it in your browser:** GAME_URL
 
-I made this game to practise articulation, which means saying each sound in a word clearly. You run down an endless forest
+I made this game to practice articulation, which means saying each sound in a word clearly. You run down an endless forest
 road while the Pumpkin King chases you, and animals keep running toward you. To jump over an animal, you have to say its
 name, and say it well. Azure's pronunciation assessment scores every sound in the word. If you say "wabbit" instead
 of "rabbit", you'll hear a buzz and can try again until the animal reaches you. Get it right and you hear a chime, jump
