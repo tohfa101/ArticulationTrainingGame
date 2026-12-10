@@ -1,6 +1,6 @@
 # Articulation Training Game
 
-**Play it in your browser:** GAME_URL
+**Play it in your browser:** https://delightful-coast-09c1bb700.5.azurestaticapps.net
 
 I made this game to practice articulation, which means saying each sound in a word clearly. You run down an endless forest
 road while the Pumpkin King chases you, and animals keep running toward you. To jump over an animal, you have to say its
