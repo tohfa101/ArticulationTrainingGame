@@ -1,0 +1,11 @@
+{
+  "platform": { "apiRuntime": "node:20" },
+  "mimeTypes": {
+    ".unityweb": "application/octet-stream",
+    ".data": "application/octet-stream",
+    ".wasm": "application/wasm"
+  },
+  "routes": [
+    { "route": "/api/*", "headers": { "Cache-Control": "no-store" } }
+  ]
+}
