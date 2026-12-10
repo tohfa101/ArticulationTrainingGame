@@ -1,0 +1,4 @@
+<!-- Keeps Unity's physics module in builds: the game adds colliders from code (primitive placeholder shapes). -->
+<linker>
+  <assembly fullname="UnityEngine.PhysicsModule" preserve="all"/>
+</linker>

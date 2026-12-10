@@ -1,0 +1,44 @@
+# Unity
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.pidb
+*.booproj
+.vs/
+.vscode/
+
+# Secrets: your Azure key lives here, never commit it
+speech-config.json
+
+# Asset Store packs and the Speech SDK can't be shared as source: everyone imports their own copy (see README)
+/Assets/Animals/
+/Assets/Animals.meta
+/Assets/Cartoon Cat/
+/Assets/Cartoon Cat.meta
+/Assets/Casual & Relaxing Game Music/
+/Assets/Casual & Relaxing Game Music.meta
+/Assets/FantasyEnvironments/
+/Assets/FantasyEnvironments.meta
+/Assets/ithappy/
+/Assets/ithappy.meta
+/Assets/Quirky Series Ultimate/
+/Assets/Quirky Series Ultimate.meta
+/Assets/Tiger/
+/Assets/Tiger.meta
+/Assets/True_Horror/
+/Assets/True_Horror.meta
+/Assets/unity-chan!/
+/Assets/unity-chan!.meta
+/Assets/SpeechSDK/
+/Assets/SpeechSDK.meta
+/_RemovedFromAssets/

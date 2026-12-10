@@ -1,0 +1,6 @@
+{
+  "name": "articulation-game-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hands the web game a short-lived Azure Speech token, so the key stays on the server."
+}

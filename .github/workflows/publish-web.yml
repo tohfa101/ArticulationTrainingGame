@@ -1,0 +1,22 @@
+# Publishes the web build (web/site) and the speech token service (web/api) to Azure Static Web Apps
+# every time something under web/ is pushed to main.
+name: Publish web game
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/publish-web.yml"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          action: upload
+          app_location: web/site
+          api_location: web/api
+          skip_app_build: true
