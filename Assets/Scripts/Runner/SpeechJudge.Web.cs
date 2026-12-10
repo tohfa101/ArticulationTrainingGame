@@ -54,6 +54,14 @@ public partial class SpeechJudge
         p.done.TrySetResult(j);
     }
 
+    /// <summary>Stops the microphone until the next Judge (e.g. when the player is caught).</summary>
+    public void StopListening()
+    {
+        SpeechBridge_Stop();
+        foreach (var p in Pending.Values) p.done.TrySetResult(new Judgement { Error = "stopped" });
+        Pending.Clear();
+    }
+
     public void Dispose()
     {
         if (_disposed) return;

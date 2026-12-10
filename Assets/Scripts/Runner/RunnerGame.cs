@@ -150,6 +150,8 @@ public class RunnerGame : MonoBehaviour
     public AudioClip backgroundMusic;
     [Tooltip("Background music loudness (0 = silent, 1 = full).")]
     [Range(0, 1)] public float backgroundMusicVolume = 0.18f;
+    [Tooltip("How loud the music stays (as a share of its normal volume) while a game sound plays.")]
+    [Range(0, 1)] public float musicVolumeDuringSounds = 0.3f;
     [SerializeField, HideInInspector] bool _musicDefaulted;
 
     enum State { Ready, Running, Dead }
@@ -174,6 +176,7 @@ public class RunnerGame : MonoBehaviour
     AnimalObstacle _hitBy;
     float _playerEyeHeight = 1.7f;
     AudioSource _audio, _music;
+    float _duckUntil;
     AnimalObstacle _current;
     readonly List<AnimalObstacle> _animals = new List<AnimalObstacle>();
     GUIStyle _big, _label, _word, _small;
@@ -215,6 +218,7 @@ public class RunnerGame : MonoBehaviour
         ApplySky();
 
         _audio = gameObject.AddComponent<AudioSource>();
+        _audio.priority = 0; // game sounds never get cut off
         if (pointSound == null) pointSound = Placeholder.Chime();
         if (deathSound == null) deathSound = Placeholder.Thud();
         if (wrongSound == null) wrongSound = Placeholder.Buzz();
@@ -308,8 +312,26 @@ public class RunnerGame : MonoBehaviour
 
     // ---------------------------------------------------------------- game loop
 
+    // Plays a game sound and turns the music down while it plays, so the sound is easy to hear.
+    void PlayEffect(AudioClip clip)
+    {
+        if (clip == null) return;
+        _audio.PlayOneShot(clip);
+        _duckUntil = Mathf.Max(_duckUntil, Time.unscaledTime + clip.length + 0.15f);
+    }
+
+    void UpdateMusicVolume()
+    {
+        if (_music == null) return;
+        float target = backgroundMusicVolume * (Time.unscaledTime < _duckUntil ? musicVolumeDuringSounds : 1f);
+        // Dip quickly, come back gently.
+        float speed = target < _music.volume ? 4f : 1f;
+        _music.volume = Mathf.MoveTowards(_music.volume, target, speed * backgroundMusicVolume * Time.unscaledDeltaTime);
+    }
+
     void Update()
     {
+        UpdateMusicVolume();
         float dt = Time.deltaTime;
         float pz = _player.transform.position.z;
 
@@ -486,10 +508,10 @@ public class RunnerGame : MonoBehaviour
             {
                 animal.State = AnimalObstacle.Verdict.Passed;
                 _score++;
-                _audio.PlayOneShot(pointSound);
+                PlayEffect(pointSound);
                 return;
             }
-            if (j.SaidSomething) _audio.PlayOneShot(wrongSound);
+            if (j.SaidSomething) PlayEffect(wrongSound);
         }
     }
 
@@ -498,7 +520,8 @@ public class RunnerGame : MonoBehaviour
         _state = State.Dead;
         _deadAt = Time.time;
         _player.Die();
-        _audio.PlayOneShot(deathSound);
+        _judge?.StopListening();
+        PlayEffect(deathSound);
         if (_score > _best)
         {
             _best = _score;

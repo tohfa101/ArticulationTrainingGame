@@ -97,6 +97,9 @@ public partial class SpeechJudge
         }
     }
 
+    /// <summary>Nothing to do here: each attempt already ends on its own after a pause.</summary>
+    public void StopListening() { }
+
     /// <summary>Safe to call at any time: if a word is still being listened for, cleanup waits until that attempt ends.</summary>
     public void Dispose()
     {

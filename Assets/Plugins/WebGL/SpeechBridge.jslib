@@ -1,5 +1,8 @@
 // Browser side of SpeechJudge.Web.cs: Microsoft's Speech SDK for JavaScript with pronunciation assessment.
 // The Azure key never comes to the browser: the page asks its own server (api/token) for a 10-minute token.
+//
+// While an animal approaches, the microphone listens continuously for its name, so a second or third try is
+// heard straight away. Each try the player says is handed to the game as one result.
 var SpeechBridgeLib = {
   $SB: {
     sdkUrl: 'https://cdn.jsdelivr.net/npm/microsoft-cognitiveservices-speech-sdk@1.53.0/distrib/browser/microsoft.cognitiveservices.speech.sdk.bundle-min.js',
@@ -8,7 +11,10 @@ var SpeechBridgeLib = {
     sdk: null,
     token: null,
     tokenAt: 0,
-    rec: null,
+    mic: null,       // the raw microphone stream
+    session: null,   // { word, rec, queue: [], ready: Promise }
+    pending: null,   // { id, cb }: the game is waiting for the next try
+    idleTimer: 0,
 
     loadSdk: function () {
       if (!SB.sdk) SB.sdk = new Promise(function (resolve, reject) {
@@ -31,31 +37,99 @@ var SpeechBridgeLib = {
       }).then(function (t) {
         SB.token = t;
         SB.tokenAt = Date.now();
-        if (SB.rec) SB.rec.authorizationToken = t.token;
         return t;
       });
     },
 
-    recognizer: function () {
-      return SB.loadSdk().then(function (S) {
-        return SB.getToken().then(function (t) {
-          if (SB.rec) return SB.rec;
+    // The browser normally cleans up microphone sound for calls (echo cancelling, noise removal, volume
+    // levelling). That smears the sounds of a word and lowers pronunciation scores, so ask for the raw sound.
+    getMic: function () {
+      if (SB.mic && SB.mic.getAudioTracks().some(function (t) { return t.readyState === 'live'; }))
+        return Promise.resolve(SB.mic);
+      return navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+      }).then(function (s) { SB.mic = s; return s; });
+    },
+
+    startSession: function (word) {
+      console.log('[speech] listening for', word);
+      SB.stopSession();
+      var session = { word: word, rec: null, queue: [] };
+      SB.session = session;
+      session.ready = SB.loadSdk().then(function (S) {
+        return Promise.all([SB.getToken(), SB.getMic()]).then(function (got) {
+          if (SB.session !== session) return; // a newer word took over meanwhile
+          var t = got[0];
           var cfg = S.SpeechConfig.fromAuthorizationToken(t.token, t.region);
           cfg.speechRecognitionLanguage = SB.lang;
-          // Keep listening while the animal approaches (the game decides when time is up),
-          // and let a short pause end an attempt so a wrong try gets its buzz quickly.
-          cfg.setProperty(S.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs, '10000');
+          // A short pause ends one try, so a wrong try gets its buzz quickly; not too short, or a slowly
+          // spoken word gets cut in half.
           cfg.setProperty(S.PropertyId.Speech_SegmentationSilenceTimeoutMs, '500');
-          SB.rec = new S.SpeechRecognizer(cfg, S.AudioConfig.fromDefaultMicrophoneInput());
-          try { S.Connection.fromRecognizer(SB.rec).openConnection(); } catch (e) { }
-          return SB.rec;
+          var rec = new S.SpeechRecognizer(cfg, S.AudioConfig.fromStreamInput(got[1]));
+          new S.PronunciationAssessmentConfig(word, S.PronunciationAssessmentGradingSystem.HundredMark,
+                                              S.PronunciationAssessmentGranularity.Phoneme, true).applyTo(rec);
+          rec.recognized = function (s, e) {
+            if (SB.session !== session) return;
+            var r = e.result;
+            // A stretch of noise can come back as recognised speech with no words in it ("."): that's not a try.
+            if (r.reason === S.ResultReason.RecognizedSpeech && /[a-z]/i.test(r.text || ''))
+              SB.push({ reason: 'ok', text: r.text, json: r.properties.getProperty(S.PropertyId.SpeechServiceResponse_JsonResult) });
+            else
+              SB.push({ reason: 'nomatch' });
+          };
+          rec.canceled = function (s, e) {
+            if (SB.session !== session) return;
+            if (e.reason === S.CancellationReason.Error) {
+              SB.push({ reason: 'error', error: e.errorDetails || 'Speech was cancelled' });
+              SB.stopSession();
+            }
+          };
+          session.rec = rec;
+          rec.sessionStarted = function () { console.log('[speech] session started'); };
+          rec.startContinuousRecognitionAsync(function () { }, function (err) {
+            if (SB.session !== session) return;
+            SB.push({ reason: 'error', error: String(err) });
+            SB.stopSession();
+          });
         });
+      }).catch(function (e) {
+        console.warn('[speech] could not start listening:', e);
+        if (SB.session !== session) return;
+        SB.push({ reason: 'error', error: String((e && e.message) || e) });
+        SB.stopSession();
       });
     },
 
-    drop: function () {
-      if (SB.rec) { try { SB.rec.close(); } catch (e) { } }
-      SB.rec = null;
+    stopSession: function () {
+      var s = SB.session;
+      SB.session = null;
+      if (s && s.rec) {
+        var rec = s.rec;
+        try { rec.stopContinuousRecognitionAsync(function () { rec.close(); }, function () { rec.close(); }); }
+        catch (e) { try { rec.close(); } catch (e2) { } }
+      }
+    },
+
+    push: function (item) {
+      console.log('[speech] result', item.reason, item.text || item.error || '');
+      if (SB.session) SB.session.queue.push(item);
+      else if (item.reason === 'error') SB.lastError = item; // session already gone: still tell the game
+      SB.deliver();
+    },
+
+    deliver: function () {
+      if (!SB.pending) return;
+      var item = null;
+      if (SB.session && SB.session.queue.length) item = SB.session.queue.shift();
+      else if (SB.lastError) { item = SB.lastError; SB.lastError = null; }
+      if (!item) return;
+      var p = SB.pending;
+      SB.pending = null;
+      SB.reply(p.cb, p.id, item.reason, item.text, item.json, item.error);
+      // The game asks again straight away after a wrong try. If it doesn't, the animal has gone:
+      // stop listening so the free speech quota isn't used up on nothing.
+      clearTimeout(SB.idleTimer);
+      SB.idleTimer = setTimeout(function () { if (!SB.pending) SB.stopSession(); }, 2000);
     },
 
     toPtr: function (s) {
@@ -75,42 +149,25 @@ var SpeechBridgeLib = {
 
   SpeechBridge_Init: function (langPtr) {
     SB.lang = UTF8ToString(langPtr) || 'en-US';
-    // Ask for the microphone now, at the start, rather than when the first animal arrives.
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
-      navigator.mediaDevices.getUserMedia({ audio: true })
-        .then(function (s) { s.getTracks().forEach(function (t) { t.stop(); }); })
-        .catch(function (e) { console.warn('Microphone not allowed:', e); });
-    SB.recognizer().catch(function (e) { console.warn('Speech warm-up failed:', e); });
+    // Load the library, get a token and ask for the microphone now, rather than when the first animal arrives.
+    SB.loadSdk().then(SB.getToken).then(SB.getMic)
+      .catch(function (e) { console.warn('Speech warm-up failed:', e); });
   },
 
   SpeechBridge_Judge: function (id, wordPtr, cb) {
     var word = UTF8ToString(wordPtr);
-    SB.recognizer().then(function (rec) {
-      var S = window.SpeechSDK;
-      var pa = new S.PronunciationAssessmentConfig(word, S.PronunciationAssessmentGradingSystem.HundredMark,
-                                                   S.PronunciationAssessmentGranularity.Phoneme, true);
-      pa.applyTo(rec);
-      rec.recognizeOnceAsync(function (r) {
-        if (r.reason === S.ResultReason.RecognizedSpeech) {
-          SB.reply(cb, id, 'ok', r.text, r.properties.getProperty(S.PropertyId.SpeechServiceResponse_JsonResult), '');
-        } else if (r.reason === S.ResultReason.Canceled) {
-          var c = S.CancellationDetails.fromResult(r);
-          SB.drop(); // start fresh next time (e.g. after an expired token or a dropped connection)
-          SB.reply(cb, id, 'error', '', '', c.errorDetails || 'Speech was cancelled');
-        } else {
-          SB.reply(cb, id, 'nomatch', '', '', '');
-        }
-      }, function (err) {
-        SB.drop();
-        SB.reply(cb, id, 'error', '', '', String(err));
-      });
-    }).catch(function (e) {
-      SB.reply(cb, id, 'error', '', '', String((e && e.message) || e));
-    });
+    console.log('[speech] judge', id, word);
+    clearTimeout(SB.idleTimer);
+    if (SB.pending) SB.reply(SB.pending.cb, SB.pending.id, 'error', '', '', 'replaced'); // shouldn't happen
+    SB.pending = { id: id, cb: cb };
+    if (!SB.session || SB.session.word !== word) SB.startSession(word);
+    SB.deliver();
   },
 
   SpeechBridge_Stop: function () {
-    SB.drop();
+    clearTimeout(SB.idleTimer);
+    SB.pending = null;
+    SB.stopSession();
   }
 };
 

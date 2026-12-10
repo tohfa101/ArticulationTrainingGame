@@ -85,12 +85,12 @@ public static class Placeholder
 
     public static AudioClip Chime()
     {
-        return Tones("point", new[] { 880f, 1318.5f }, 0.12f, 0.35f, 7f);
+        return Tones("point", new[] { 880f, 1318.5f }, 0.12f, 0.7f, 7f);
     }
 
     public static AudioClip Thud()
     {
-        return Tones("death", new[] { 140f, 90f }, 0.25f, 0.6f, 6f);
+        return Tones("death", new[] { 140f, 90f }, 0.25f, 0.9f, 6f);
     }
 
     // A short, harsh "nope" buzz: two low, slightly clashing square-ish tones.
@@ -105,7 +105,7 @@ public static class Placeholder
             float env = Mathf.Min(1f, t * 60f) * Mathf.Clamp01((0.32f - t) * 12f);
             float a = Mathf.Sign(Mathf.Sin(2 * Mathf.PI * 110f * t));
             float b = Mathf.Sign(Mathf.Sin(2 * Mathf.PI * 116.5f * t));
-            data[i] = (a + b) * 0.12f * env;
+            data[i] = (a + b) * 0.28f * env;
         }
         var clip = AudioClip.Create("wrong", n, 1, rate, false);
         clip.SetData(data, 0);
