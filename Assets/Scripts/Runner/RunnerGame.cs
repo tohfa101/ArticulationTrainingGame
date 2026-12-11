@@ -149,7 +149,7 @@ public class RunnerGame : MonoBehaviour
     [Tooltip("Background music, looped for the whole game. Leave empty for no music.")]
     public AudioClip backgroundMusic;
     [Tooltip("Background music loudness (0 = silent, 1 = full).")]
-    [Range(0, 1)] public float backgroundMusicVolume = 0.18f;
+    [Range(0, 1)] public float backgroundMusicVolume = 0.4f;
     [SerializeField, HideInInspector] bool _musicDefaulted;
 
     enum State { Ready, Running, Dead }
